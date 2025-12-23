@@ -11,7 +11,7 @@ class InputEmbeddings(nn.Module):
         self.embedding = nn.Embedding(vocab_size, d_model)
 
     def forward(self, x):
-        embeddings = self.embedding(x) * math.sqrt(self.d_model)
+        embeddings = self.embedding(x).float() * math.sqrt(self.d_model)
         return embeddings
     
 class PositionalEncoding(nn.Module):
@@ -33,8 +33,8 @@ class PositionalEncoding(nn.Module):
         self.register_buffer('pe', pe)
 
     def forward(self, x):
-        x = x + self.pe[:, :x.size(1), :]
-        return x
+        x = x + self.pe[:, :x.size(1), :].requires_grad_(False)
+        return self.dropout(x)
     
 class LayerNormalization(nn.Module):
 

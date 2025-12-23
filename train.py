@@ -13,7 +13,7 @@ from pathlib import Path
 from tqdm import tqdm
 import warnings
 
-from dataset import BilingualDataset, casual_mask
+from dataset import BilingualDataset, causal_mask
 from model import build_transformer
 from config import get_weights_file_path, get_config
 
@@ -30,12 +30,12 @@ def greedy_decode(model, source, source_mask, tokenizer_src, tokenizer_tgt, max_
         if decoder_input.size(1) >= max_len:
             break
 
-        # create a casual mask for the decoder input
-        decoder_mask = casual_mask(decoder_input.size(1)).type_as(source_mask).to(device)
+        # create a causal mask for the decoder input
+        decoder_mask = causal_mask(decoder_input.size(1)).type_as(source_mask).to(device)
 
         # decode the next token
-        out = model.decode(encoder_output, source_mask, decoder_input, decoder_mask)
-        prob = model.generator(out[:, -1])  # (1, vocab_size)
+        out = model.decode(decoder_input, encoder_output, source_mask, decoder_mask)
+        prob = model.project(out[:, -1])  # (1, vocab_size)
         _, next_word = torch.max(prob, dim=1)  # (1,)
 
         # concatenate the predicted token to the decoder input
@@ -85,7 +85,7 @@ def get_all_sentences(ds, lang):
         yield item['translation'][lang]
 
 def get_or_build_tokenizer(config, ds, lang):
-    tokenizer_path = Path(config['tokenizer_file'].format(lang=lang))
+    tokenizer_path = Path(config['tokenizer_file'].format(lang))
     if tokenizer_path.exists():
         tokenizer = Tokenizer.from_file(str(tokenizer_path))
     else:
@@ -149,7 +149,7 @@ def train_model(config):
     Path(config['model_folder']).mkdir(parents=True, exist_ok=True)
 
     train_dataloader, val_dataloader, tokenizer_src, tokenizer_tgt = get_ds(config)
-    model = get_model(config, tokenizer_src.get_vocab_size(), tokenizer_tgt.get_vocab_size().to(device))
+    model = get_model(config, tokenizer_src.get_vocab_size(), tokenizer_tgt.get_vocab_size()).to(device)
 
     writer = SummaryWriter(config['experiment_name'])
 
@@ -180,8 +180,8 @@ def train_model(config):
             decoder_mask = batch['decoder_mask'].to(device)
 
             # run tensors through model
-            encoder_output = model.encoder(encoder_input, encoder_mask)
-            decoder_output = model.decoder(encoder_output, encoder_mask, decoder_input, decoder_mask)
+            encoder_output = model.encode(encoder_input, encoder_mask)
+            decoder_output = model.decode(decoder_input, encoder_output, encoder_mask, decoder_mask)
             proj_output = model.project(decoder_output)
 
             label = batch['label'].to(device)
