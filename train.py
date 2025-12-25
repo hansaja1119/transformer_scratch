@@ -109,6 +109,12 @@ def get_or_build_tokenizer(config, ds, lang):
 def get_ds(config):
     ds_raw = load_dataset('opus_books', f'{config["lang_src"]}-{config["lang_tgt"]}', split='train')
 
+    # Use subset for debugging
+    if config.get('debug_mode', False):
+        debug_size = config.get('debug_samples', 100)
+        ds_raw = ds_raw.select(range(min(debug_size, len(ds_raw))))
+        print(f"DEBUG MODE: Using only {len(ds_raw)} samples")
+
     # build torkenizers
     tokenizer_src = get_or_build_tokenizer(config, ds_raw, config['lang_src'])
     tokenizer_tgt = get_or_build_tokenizer(config, ds_raw, config['lang_tgt'])
@@ -146,7 +152,10 @@ def train_model(config):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
 
-    Path(config['model_folder']).mkdir(parents=True, exist_ok=True)
+    # Path(config['model_folder']).mkdir(parents=True, exist_ok=True)
+    model_folder = f"{config['datasource']}_{config['model_folder']}"
+    Path(model_folder).mkdir(parents=True, exist_ok=True)
+
 
     train_dataloader, val_dataloader, tokenizer_src, tokenizer_tgt = get_ds(config)
     model = get_model(config, tokenizer_src.get_vocab_size(), tokenizer_tgt.get_vocab_size()).to(device)
